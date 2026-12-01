@@ -61,6 +61,8 @@ endif::add-copy-button-to-config-props[]
 --
 The container image name to use, for container based DevServices providers.
 
+Defaults to `mockserver/mockserver` tagged with the bundled MockServer client version, so the server matches the client.
+
 
 ifdef::add-copy-button-to-env-var[]
 Environment variable: env_var_with_copy_button:+++QUARKUS_MOCKSERVER_DEVSERVICES_IMAGE_NAME+++[]

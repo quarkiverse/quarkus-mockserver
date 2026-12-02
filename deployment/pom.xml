@@ -41,16 +41,6 @@
       <resource>
         <directory>src/main/resources</directory>
         <filtering>true</filtering>
-        <includes>
-          <include>**/mockserver-version.properties</include>
-        </includes>
-      </resource>
-      <resource>
-        <directory>src/main/resources</directory>
-        <filtering>false</filtering>
-        <excludes>
-          <exclude>**/mockserver-version.properties</exclude>
-        </excludes>
       </resource>
     </resources>
     <plugins>

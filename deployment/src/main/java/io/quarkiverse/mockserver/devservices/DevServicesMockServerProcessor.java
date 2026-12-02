@@ -2,6 +2,9 @@ package io.quarkiverse.mockserver.devservices;
 
 import static io.quarkus.runtime.LaunchMode.DEVELOPMENT;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -9,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Properties;
 import java.util.function.Supplier;
 
 import org.jboss.logging.Logger;
@@ -50,9 +54,14 @@ public class DevServicesMockServerProcessor {
 
     private static final String DEFAULT_MOCKSERVER_CONTAINER_IMAGE = "mockserver/mockserver";
 
-    private static final String DEFAULT_MOCKSERVER_VERSION = "8.0.0";
+    static final String VERSION_RESOURCE = "mockserver-version.properties";
 
-    private static final DockerImageName MOCKSERVER_IMAGE_NAME = DockerImageName.parse(DEFAULT_MOCKSERVER_CONTAINER_IMAGE)
+    static final String VERSION_KEY = "mockserver.version";
+
+    // Filled from the mockserver-client.version Maven property so client and server image stay aligned
+    static final String DEFAULT_MOCKSERVER_VERSION = loadDefaultVersion();
+
+    static final DockerImageName MOCKSERVER_IMAGE_NAME = DockerImageName.parse(DEFAULT_MOCKSERVER_CONTAINER_IMAGE)
             .withTag(DEFAULT_MOCKSERVER_VERSION);
 
     private static volatile DevServicesResultBuildItem.RunningDevService devServices;
@@ -310,5 +319,22 @@ public class DevServicesMockServerProcessor {
         public String getDevHost() {
             return useSharedNetwork ? hostName : super.getHost();
         }
+    }
+
+    private static String loadDefaultVersion() {
+        Properties properties = new Properties();
+        try (InputStream in = DevServicesMockServerProcessor.class.getResourceAsStream(VERSION_RESOURCE)) {
+            if (in == null) {
+                throw new IllegalStateException("Missing resource " + VERSION_RESOURCE);
+            }
+            properties.load(in);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Unable to read " + VERSION_RESOURCE, e);
+        }
+        String version = properties.getProperty(VERSION_KEY);
+        if (version == null || version.isBlank() || version.contains("${")) {
+            throw new IllegalStateException("Invalid " + VERSION_KEY + " in " + VERSION_RESOURCE + ": " + version);
+        }
+        return version.trim();
     }
 }

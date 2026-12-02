@@ -28,6 +28,9 @@ public interface DevMockServerServicesConfig {
 
     /**
      * The container image name to use, for container based DevServices providers.
+     * <p>
+     * Defaults to {@code mockserver/mockserver} tagged with the bundled MockServer client version,
+     * so the server matches the client.
      */
     @WithName("image-name")
     Optional<String> imageName();

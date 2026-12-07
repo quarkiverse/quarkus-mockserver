@@ -357,5 +357,26 @@ endif::add-copy-button-to-env-var[]
 |string
 |`+++1080+++`
 
+a| [[quarkus-mockserver_quarkus-mockserver-dashboard-url]] [.property-path]##link:#quarkus-mockserver_quarkus-mockserver-dashboard-url[`+++quarkus.mockserver.dashboard-url+++`]##
+ifdef::add-copy-button-to-config-props[]
+config_property_copy_button:+++quarkus.mockserver.dashboard-url+++[]
+endif::add-copy-button-to-config-props[]
+
+
+[.description]
+--
+URL of the MockServer dashboard. Set by the MockServer Dev Service and used by the Dev UI.
+
+
+ifdef::add-copy-button-to-env-var[]
+Environment variable: env_var_with_copy_button:+++QUARKUS_MOCKSERVER_DASHBOARD_URL+++[]
+endif::add-copy-button-to-env-var[]
+ifndef::add-copy-button-to-env-var[]
+Environment variable: `+++QUARKUS_MOCKSERVER_DASHBOARD_URL+++`
+endif::add-copy-button-to-env-var[]
+--
+|string
+|`+++http://localhost:1080/mockserver/dashboard+++`
+
 |===
 

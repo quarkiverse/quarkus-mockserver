@@ -15,13 +15,13 @@ import java.util.Properties;
 
 import org.jboss.logging.Logger;
 import org.testcontainers.containers.BindMode;
-import org.testcontainers.containers.Network;
 import org.testcontainers.mockserver.MockServerContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import io.quarkiverse.mockserver.runtime.MockServerConfig;
 import io.quarkus.deployment.IsDevServicesSupportedByLaunchMode;
 import io.quarkus.deployment.annotations.BuildStep;
+import io.quarkus.deployment.builditem.DevServicesComposeProjectBuildItem;
 import io.quarkus.deployment.builditem.DevServicesResultBuildItem;
 import io.quarkus.deployment.builditem.DevServicesSharedNetworkBuildItem;
 import io.quarkus.deployment.builditem.DockerStatusBuildItem;
@@ -48,8 +48,6 @@ public class DevServicesMockServerProcessor {
 
     static final String FEATURE_NAME = "mock-server";
 
-    static final String DEV_SERVICE_DASHBOARD_URL = "quarkus.mockserver.devservices.dashboard-url";
-
     private static final String DEFAULT_MOCKSERVER_CONTAINER_IMAGE = "mockserver/mockserver";
 
     static final String VERSION_RESOURCE = "mockserver-version.properties";
@@ -66,12 +64,14 @@ public class DevServicesMockServerProcessor {
     public DevServicesResultBuildItem startMockServerContainers(LaunchModeBuildItem launchMode,
             DockerStatusBuildItem dockerStatusBuildItem,
             List<DevServicesSharedNetworkBuildItem> devServicesSharedNetworkBuildItem,
-            MockServerBuildTimeConfig config) {
+            DevServicesComposeProjectBuildItem composeProjectBuildItem,
+            MockServerBuildTimeConfig config,
+            DevServicesConfig devServicesConfig) {
 
         MockServerBuildTimeConfig.DevServiceConfiguration currentDevServicesConfiguration = config.defaultDevService();
-        DevMockServerServicesConfig devServicesConfig = currentDevServicesConfiguration.devservices();
+        DevMockServerServicesConfig mockServerDevServicesConfig = currentDevServicesConfiguration.devservices();
 
-        if (!devServicesConfig.enabled()) {
+        if (!mockServerDevServicesConfig.enabled()) {
             // explicitly disabled
             log.debug("Not starting devservices for mockserver as it has been disabled in the config");
             return null;
@@ -83,10 +83,11 @@ public class DevServicesMockServerProcessor {
         }
 
         LaunchMode mode = launchMode.getLaunchMode();
-        boolean useSharedNetwork = !devServicesSharedNetworkBuildItem.isEmpty();
+        boolean useSharedNetwork = DevServicesSharedNetworkBuildItem.isSharedNetworkRequired(devServicesConfig,
+                devServicesSharedNetworkBuildItem);
 
         Optional<ContainerAddress> sharedContainer = containerLocator.locateContainer(
-                devServicesConfig.serviceName(), devServicesConfig.shared(), mode);
+                mockServerDevServicesConfig.serviceName(), mockServerDevServicesConfig.shared(), mode);
         if (sharedContainer.isPresent()) {
             ContainerAddress containerAddress = sharedContainer.get();
             String endpoint = String.format("http://%s:%d", containerAddress.getHost(), containerAddress.getPort());
@@ -99,36 +100,36 @@ public class DevServicesMockServerProcessor {
                             MockServerConfig.CLIENT_HOST, containerAddress.getHost(),
                             MockServerConfig.CLIENT_PORT, "" + containerAddress.getPort(),
                             MockServerConfig.ENDPOINT, endpoint,
-                            DEV_SERVICE_DASHBOARD_URL, endpoint + "/mockserver/dashboard"))
+                            MockServerConfig.DASHBOARD_URL, endpoint + "/mockserver/dashboard"))
                     .build();
         }
 
         DockerImageName dockerImageName = MOCKSERVER_IMAGE_NAME;
-        if (devServicesConfig.imageName().isPresent()) {
-            dockerImageName = DockerImageName.parse(devServicesConfig.imageName().get())
+        if (mockServerDevServicesConfig.imageName().isPresent()) {
+            dockerImageName = DockerImageName.parse(mockServerDevServicesConfig.imageName().get())
                     .asCompatibleSubstituteFor(DEFAULT_MOCKSERVER_CONTAINER_IMAGE);
         }
         DockerImageName resolvedDockerImageName = dockerImageName;
 
         return DevServicesResultBuildItem.owned()
                 .feature(FEATURE_NAME)
-                .serviceName(devServicesConfig.serviceName())
-                .serviceConfig(devServicesConfig)
-                .startable(() -> new MockServerStartable(resolvedDockerImageName, devServicesConfig, mode,
-                        useSharedNetwork))
+                .serviceName(mockServerDevServicesConfig.serviceName())
+                .serviceConfig(mockServerDevServicesConfig)
+                .startable(() -> new MockServerStartable(resolvedDockerImageName, mockServerDevServicesConfig, mode,
+                        composeProjectBuildItem.getDefaultNetworkId(), useSharedNetwork))
                 .configProvider(MockServerStartable::getConfig)
                 .build();
     }
 
-    public static class MockServerStartable extends StartableContainer<QuarkusPortMockServerContainer> {
+    private static class MockServerStartable extends StartableContainer<QuarkusPortMockServerContainer> {
 
         private final DevMockServerServicesConfig devServicesConfig;
 
         public MockServerStartable(DockerImageName dockerImageName, DevMockServerServicesConfig devServicesConfig,
-                LaunchMode launchMode, boolean useSharedNetwork) {
+                LaunchMode launchMode, String defaultNetworkId, boolean useSharedNetwork) {
             super(new QuarkusPortMockServerContainer(dockerImageName, devServicesConfig.port(),
-                    launchMode == DEVELOPMENT ? devServicesConfig.serviceName() : null, useSharedNetwork),
-                    QuarkusPortMockServerContainer::getDevEndpoint);
+                    launchMode == DEVELOPMENT ? devServicesConfig.serviceName() : null, defaultNetworkId, useSharedNetwork),
+                    container -> container.getDevHost() + ":" + container.getDevPort());
             this.devServicesConfig = devServicesConfig;
         }
 
@@ -196,6 +197,7 @@ public class DevServicesMockServerProcessor {
             // start test-container
             super.start();
 
+            log.infof("The mock-server server is ready to accept connections on %s", getConnectionInfo());
             log.infof("The mock-server dashboard %s", getDashboardUrl());
         }
 
@@ -212,7 +214,7 @@ public class DevServicesMockServerProcessor {
                     MockServerConfig.ENDPOINT, container.getDevEndpoint(),
                     MockServerConfig.CLIENT_HOST, container.getHost(),
                     MockServerConfig.CLIENT_PORT, String.valueOf(container.getServerPort()),
-                    DEV_SERVICE_DASHBOARD_URL, getDashboardUrl());
+                    MockServerConfig.DASHBOARD_URL, getDashboardUrl());
         }
 
         @Override
@@ -225,10 +227,10 @@ public class DevServicesMockServerProcessor {
         private final OptionalInt fixedExposedPort;
         private final boolean useSharedNetwork;
 
-        private String hostName = null;
+        private final String hostName;
 
         public QuarkusPortMockServerContainer(DockerImageName dockerImageName, OptionalInt fixedExposedPort, String serviceName,
-                boolean useSharedNetwork) {
+                String defaultNetworkId, boolean useSharedNetwork) {
             super(dockerImageName);
             this.fixedExposedPort = fixedExposedPort;
             this.useSharedNetwork = useSharedNetwork;
@@ -236,19 +238,16 @@ public class DevServicesMockServerProcessor {
             if (serviceName != null) {
                 withLabel(DEV_SERVICE_LABEL, serviceName);
             }
+
+            this.hostName = ConfigureUtil.configureNetwork(this, defaultNetworkId, useSharedNetwork, FEATURE_NAME);
         }
 
         @Override
         protected void configure() {
             super.configure();
 
-            //TODO: add static final + configuration
-
             if (useSharedNetwork) {
-                hostName = ConfigureUtil.configureSharedNetwork(this, FEATURE_NAME);
                 return;
-            } else {
-                withNetwork(Network.SHARED);
             }
 
             if (fixedExposedPort.isPresent()) {

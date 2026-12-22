@@ -6,6 +6,8 @@ Quarkus https://mock-server.com/[MockServer] extension for tests and local devel
 
 TIP: Quarkus test and dev MockServer extension.
 
+NOTE: Requires Quarkus 4 and Java 21+. For Quarkus 3.x / Java 17, use the 1.x releases (Quarkus 3.40 LTS).
+
 == Installation
 
 If you want to use this extension, you need to add the `io.quarkiverse.mockserver:quarkus-mockserver` extension first to your build file.

@@ -1,44 +1,36 @@
 package io.quarkiverse.mockserver.devservices;
 
-import java.util.List;
+import java.util.Map;
 
 import io.quarkiverse.mockserver.runtime.MockServerConfig;
-import io.quarkus.deployment.IsDevelopment;
+import io.quarkus.deployment.IsLocalDevelopment;
 import io.quarkus.deployment.annotations.BuildStep;
-import io.quarkus.deployment.annotations.Consume;
-import io.quarkus.deployment.builditem.DevServicesResultBuildItem;
-import io.quarkus.deployment.builditem.RuntimeConfigSetupCompleteBuildItem;
+import io.quarkus.deployment.dev.devservices.DevServicesConfig;
 import io.quarkus.devui.spi.page.CardPageBuildItem;
 import io.quarkus.devui.spi.page.Page;
 
 public class DevUIMockServerProcessor {
 
-    @BuildStep(onlyIf = IsDevelopment.class)
-    @Consume(RuntimeConfigSetupCompleteBuildItem.class)
-    public CardPageBuildItem pages(List<DevServicesResultBuildItem> devServicesResultBuildItemList,
-            MockServerBuildTimeConfig config) {
+    private static final String DEV_SERVICES_CONFIG_JSON_RPC_METHOD = "devui-dev-services:devServicesConfig";
 
+    @BuildStep(onlyIf = { MockServerDevServiceEnabled.class, DevServicesConfig.Enabled.class,
+            IsLocalDevelopment.class })
+    public CardPageBuildItem pages() {
         CardPageBuildItem cardPageBuildItem = new CardPageBuildItem();
 
-        if (devServicesResultBuildItemList != null) {
-            var mockServerService = devServicesResultBuildItemList.stream()
-                    .filter(x -> config.defaultDevService().devservices().serviceName().equals(x.getName()))
-                    .findFirst().orElse(null);
-            if (mockServerService != null) {
-                var keys = mockServerService.getConfig();
-                var url = String.format("http://%s:%s/mockserver/dashboard",
-                        keys.get(MockServerConfig.CLIENT_HOST),
-                        keys.get(MockServerConfig.CLIENT_PORT));
+        Map<String, String> params = Map.of(
+                "name", DevServicesMockServerProcessor.FEATURE_NAME,
+                "configKey", MockServerConfig.DASHBOARD_URL);
 
-                cardPageBuildItem.addPage(Page.externalPageBuilder("Dashboard")
-                        .url(url).isHtmlContent()
-                        .icon("font-awesome-solid:sliders"));
+        cardPageBuildItem.addPage(Page.externalPageBuilder("Dashboard")
+                .dynamicUrlJsonRPCMethodName(DEV_SERVICES_CONFIG_JSON_RPC_METHOD, params)
+                .isHtmlContent()
+                .icon("font-awesome-solid:sliders"));
 
-                cardPageBuildItem.addPage(Page.externalPageBuilder("External dashboard")
-                        .url(url, url).doNotEmbed()
-                        .icon("font-awesome-solid:share-from-square"));
-            }
-        }
+        cardPageBuildItem.addPage(Page.externalPageBuilder("External dashboard")
+                .dynamicUrlJsonRPCMethodName(DEV_SERVICES_CONFIG_JSON_RPC_METHOD, params)
+                .doNotEmbed()
+                .icon("font-awesome-solid:share-from-square"));
 
         return cardPageBuildItem;
     }

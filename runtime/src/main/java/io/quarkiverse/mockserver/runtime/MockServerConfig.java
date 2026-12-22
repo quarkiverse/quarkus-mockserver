@@ -20,6 +20,8 @@ public interface MockServerConfig {
 
     String CLIENT_PORT = "quarkus.mockserver.client.port";
 
+    String DASHBOARD_URL = "quarkus.mockserver.dashboard-url";
+
     /**
      * Host of the MockServer
      */
@@ -54,4 +56,11 @@ public interface MockServerConfig {
     @WithName("client.port")
     @WithDefault("1080")
     String clientPort();
+
+    /**
+     * URL of the MockServer dashboard. Set by the MockServer Dev Service and used by the Dev UI.
+     */
+    @WithName("dashboard-url")
+    @WithDefault("http://localhost:1080/mockserver/dashboard")
+    String dashboardUrl();
 }
